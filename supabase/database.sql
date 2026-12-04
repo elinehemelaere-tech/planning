@@ -10,6 +10,7 @@ create table if not exists public.planning (
 
 -- Beveiliging: iemand die inlogt, ziet en wijzigt alleen zijn eigen planning.
 alter table public.planning enable row level security;
+grant select, insert, update on public.planning to authenticated;
 
 drop policy if exists "eigen planning lezen" on public.planning;
 create policy "eigen planning lezen" on public.planning

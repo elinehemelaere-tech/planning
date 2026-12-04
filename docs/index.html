@@ -241,8 +241,8 @@ const TYPE_ORDER = { toets: 0, leren: 1, taak: 2, mee: 3 };
 // ---------- Online database (Supabase) ----------
 // Vul deze twee waarden in om de planning online te bewaren. Leeg = alleen op deze computer.
 // (Deze sleutel is bedoeld om openbaar te zijn; de beveiliging gebeurt in de database zelf.)
-const SUPABASE_URL = '';
-const SUPABASE_KEY = '';
+const SUPABASE_URL = 'https://vwizqxwrvaicwdalyrcc.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_IMJsX0PSCcne_dqOII8Zcg_7Yu-9kii';
 const CLOUD = !!(SUPABASE_URL && SUPABASE_KEY);
 let sb = null, cloudUser = null, syncState = 'ok', syncDirty = false;
 
