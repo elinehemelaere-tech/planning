@@ -1,0 +1,18 @@
+MIJN PLANNING - installeren op Windows
+=======================================
+
+1. Klik met de rechtermuisknop op het zip-bestand en kies "Alles uitpakken".
+   (Niet rechtstreeks vanuit de zip werken!)
+2. Open de uitgepakte map "Mijn Planning".
+3. Dubbelklik op "Installeren.bat".
+   - Zegt Windows "Windows heeft uw pc beschermd"? Klik op "Meer informatie"
+     en daarna op "Toch uitvoeren".
+4. Klaar! Er staat nu een snelkoppeling "Mijn Planning" op het bureaublad
+   en in het Startmenu. De planning opent elke dag vanzelf om 16:00 en 19:00
+   (alleen als er nog taken open staan).
+
+Belangrijk: de planning wordt bewaard in Microsoft Edge.
+Wis dus geen browsergegevens van Edge, en maak af en toe een reservekopie
+via het tandwieltje (Instellingen) in de planning.
+
+Verwijderen: dubbelklik op "Verwijderen.bat" in de map "bestanden".

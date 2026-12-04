@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mijn Planning</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#3d7dca">
+<style>
+  :root {
+    --bg: #f3f0e8; --text: #2b2d42; --muted: #7a7f87; --blue: #3d7dca;
+    --ok: #2f9e44; --okbg: #ebfbee; --bad: #c92a2a; --badbg: #fff0f0; --warnbg: #fff4e6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 19px; line-height: 1.35;
+         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+  button { font: inherit; cursor: pointer; }
+
+  nav { position: sticky; top: 0; z-index: 10; display: flex; gap: 10px; padding: 12px 16px;
+        background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.07); }
+  nav button { flex: 1; border: none; border-radius: 14px; padding: 14px 8px; background: #edf1f5;
+               font-size: 1.05rem; font-weight: 600; color: var(--text); position: relative; }
+  nav button.active { background: var(--blue); color: #fff; }
+  nav button.gear { flex: 0 0 60px; }
+  .badge { position: absolute; top: -8px; right: -4px; background: var(--bad); color: #fff; border-radius: 999px;
+           min-width: 30px; height: 30px; font-size: .95rem; display: flex; align-items: center;
+           justify-content: center; padding: 0 6px; border: 3px solid #fff; }
+  .badge.calm { background: var(--blue); }
+
+  main { max-width: 1300px; margin: 0 auto; padding: 20px 20px 60px; }
+  h1 { margin: 6px 0 4px; font-size: 2rem; }
+  h2 { margin: 0 0 10px; font-size: 1.35rem; }
+  .date { font-size: 1.25rem; margin: 0 0 18px; color: #495057; }
+  .box { background: #fff; border-radius: 20px; padding: 20px; margin: 16px 0; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
+  .warnbox { background: var(--warnbg); border: 3px solid #fd7e14; }
+  .alert { border-radius: 18px; padding: 16px 20px; margin: 14px 0; font-size: 1.15rem; display: flex; gap: 14px;
+           align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .alert.bad { background: var(--badbg); border: 3px solid var(--bad); color: var(--bad); }
+  .alert.info { background: #e7f1ff; border: 3px solid var(--blue); }
+  .alert.good { background: var(--okbg); border: 3px solid var(--ok); }
+  .muted { color: var(--muted); }
+  .center { text-align: center; }
+  .empty { font-size: 1.2rem; color: var(--muted); text-align: center; padding: 20px; }
+
+  .task { display: flex; align-items: center; gap: 14px; background: #fff; border: 2px solid #e9ecef;
+          border-left: 12px solid var(--c); border-radius: 16px; padding: 14px 16px; margin: 10px 0;
+          cursor: pointer; transition: background .2s; }
+  .task:hover { background: #fafbfc; }
+  .ticon { font-size: 2rem; }
+  .tbody { flex: 1; min-width: 0; }
+  .tsub { font-size: .9rem; color: var(--muted); font-weight: 600; }
+  .ttitle { font-size: 1.2rem; font-weight: 600; overflow-wrap: break-word; }
+  .tmeta { font-size: .95rem; color: var(--muted); }
+  .tcheck { width: 48px; height: 48px; border-radius: 50%; border: 4px solid #ced4da; display: flex; flex-shrink: 0;
+            align-items: center; justify-content: center; font-size: 1.6rem; color: #fff; background: #fff; }
+  .task.done { background: var(--okbg); border-color: #b2f2bb; border-left-color: var(--c); }
+  .task.done .ttitle { text-decoration: line-through; color: #5c7c64; }
+  .task.done .tcheck { background: var(--ok); border-color: var(--ok); animation: pop .3s; }
+  .task.late { background: var(--badbg); border-color: var(--bad); border-left-color: var(--c); }
+  .task.toets { background: #fff9db; border-color: #fcc419; border-left-color: var(--c); }
+  .task.compact { padding: 8px; gap: 6px; margin: 6px 0; border-left-width: 8px; border-radius: 12px; align-items: flex-start; }
+  .task.compact .ttitle { font-size: .95rem; }
+  .task.compact .tsub { font-size: .75rem; }
+  .task.compact .tcheck { width: 24px; height: 24px; border-width: 3px; font-size: .85rem; }
+  .part { font-weight: 400; color: var(--muted); }
+  @keyframes pop { 0% { transform: scale(.5); } 70% { transform: scale(1.15); } 100% { transform: scale(1); } }
+
+  .btn { border: none; border-radius: 14px; padding: 12px 18px; background: #e9ecef; font-weight: 600; color: var(--text); }
+  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.ok { background: var(--ok); color: #fff; }
+  .btn.danger { background: #ffe3e3; color: var(--bad); }
+  .btn:disabled { opacity: .4; cursor: default; }
+  .btns { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btns.center { justify-content: center; margin-top: 16px; }
+  .lateRow { margin-bottom: 16px; }
+  .lateRow .task { margin-bottom: 6px; }
+
+  .progress { height: 22px; background: #e9ecef; border-radius: 11px; overflow: hidden; margin: 8px 0 4px; }
+  .progress div { height: 100%; background: var(--ok); border-radius: 11px; transition: width .4s; }
+  .celebrate { text-align: center; background: var(--okbg); border-radius: 18px; padding: 20px; margin-top: 12px;
+               font-size: 1.3rem; color: var(--ok); font-weight: 700; }
+  .celebrate .bigicon { animation: pop .5s; }
+  .bigicon { font-size: 4rem; }
+
+  .weekhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .weekgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+  .day { background: #fff; border-radius: 14px; padding: 8px; min-height: 320px; }
+  .day.weekend { background: #f8f9fa; }
+  .day.today { outline: 4px solid var(--blue); }
+  .day.past { opacity: .8; }
+  .dayhead { text-align: center; font-weight: 700; padding: 4px 0 8px; border-bottom: 2px solid #f1f3f5;
+             margin-bottom: 6px; text-transform: capitalize; }
+  .dayhead span { display: block; font-weight: 400; color: var(--muted); font-size: .9rem; }
+  .dayhead em { display: block; font-style: normal; color: var(--blue); font-size: .85rem; }
+  .free { text-align: center; color: #ced4da; margin-top: 20px; }
+
+  .testcard { display: flex; gap: 18px; align-items: center; background: #fff; border-radius: 18px; padding: 16px;
+              margin: 12px 0; border-left: 14px solid var(--c); cursor: pointer; }
+  .count { min-width: 100px; text-align: center; background: #fff9db; border-radius: 14px; padding: 10px; }
+  .count b { display: block; font-size: 2.2rem; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { background: #edf1f5; border-radius: 999px; padding: 4px 12px; font-size: .9rem; }
+  .chip.ok { background: var(--okbg); color: var(--ok); }
+  .chip.late { background: var(--badbg); color: var(--bad); }
+
+  .wiz { max-width: 780px; margin: 0 auto; text-align: center; }
+  .wizhead { display: flex; align-items: center; justify-content: center; position: relative; min-height: 50px; }
+  .wizhead .btn { position: absolute; left: 0; }
+  .wiztitle { color: var(--muted); font-weight: 600; }
+  .wiz h2 { font-size: 1.8rem; margin: 20px 0 14px; }
+  .bigbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 10px; }
+  .bigbtns.two { grid-template-columns: repeat(2, 1fr); margin-top: 24px; }
+  .big { border: none; background: #fff; border-radius: 22px; padding: 28px 10px; font-size: 1.3rem; font-weight: 700;
+         box-shadow: 0 3px 12px rgba(0,0,0,.08); color: var(--text); }
+  .big span { display: block; font-size: 3.2rem; margin-bottom: 8px; }
+  .big:hover, .subj:hover { outline: 4px solid var(--blue); }
+  .subjgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .subj { border: none; border-radius: 18px; padding: 20px 8px; font-size: 1.2rem; font-weight: 700; background: var(--c); color: #1b1e23; }
+  .subj span { display: block; font-size: 2.4rem; }
+  .bigin { width: 100%; font: inherit; font-size: 1.5rem; padding: 16px; border-radius: 16px; border: 3px solid #ced4da;
+           text-align: center; outline: none; }
+  .bigin:focus { border-color: var(--blue); }
+  .big1 { font-size: 1.3rem; padding: 16px 40px; margin-top: 20px; }
+  .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+  .cal .wd { font-weight: 700; color: var(--muted); }
+  .daybtn { border: 3px solid transparent; background: #fff; border-radius: 14px; padding: 10px 4px; font-weight: 700;
+            font-size: 1.2rem; box-shadow: 0 2px 6px rgba(0,0,0,.06); color: var(--text); }
+  .daybtn small { display: block; font-weight: 400; color: var(--muted); font-size: .8rem; }
+  .daybtn:disabled { opacity: .25; cursor: default; box-shadow: none; }
+  .daybtn.today { border-color: var(--blue); }
+  .daybtn.sel { background: var(--blue); color: #fff; }
+  .daybtn.sel small { color: #dbe7f7; }
+  .daybtn.tip { outline: 3px dashed #f59f00; }
+  .later { margin-top: 18px; }
+  .later input { font: inherit; padding: 8px; border-radius: 10px; border: 2px solid #ced4da; }
+
+  #modal { position: fixed; inset: 0; background: rgba(30,34,40,.45); display: flex; align-items: center;
+           justify-content: center; z-index: 50; padding: 20px; }
+  #modal.hidden { display: none; }
+  .mbox { background: #fff; border-radius: 24px; padding: 26px; max-width: 580px; width: 100%; max-height: 90vh;
+          overflow: auto; text-align: center; }
+  .mhead { display: inline-block; background: var(--c); border-radius: 999px; padding: 6px 16px; font-weight: 700; }
+  .mbox h2 { margin-top: 14px; }
+  .mbox .cal { margin-top: 8px; }
+
+  .form label { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0;
+                border-bottom: 1px solid #f1f3f5; }
+  .form input[type=text], .form input[type=time] { font: inherit; padding: 8px 12px; border-radius: 10px; border: 2px solid #ced4da; }
+  .form input[type=checkbox] { width: 26px; height: 26px; }
+</style>
+</head>
+<body>
+<nav id="nav"></nav>
+<main id="app"></main>
+<div id="modal" class="hidden"><div class="mbox" id="mbox"></div></div>
+
+<script>
+// ---------- Hulpfuncties voor datums ----------
+const DAYS = ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
+const DAYS_SHORT = ['zo','ma','di','wo','do','vr','za'];
+const MONTHS = ['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
+const MONTHS_SHORT = ['jan','feb','mrt','apr','mei','jun','jul','aug','sep','okt','nov','dec'];
+
+function pad(n) { return String(n).padStart(2, '0'); }
+function iso(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function parse(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
+function today() { return iso(new Date()); }
+function addDays(s, n) { const d = parse(s); d.setDate(d.getDate() + n); return iso(d); }
+function diffDays(a, b) { return Math.round((parse(b) - parse(a)) / 864e5); }
+function mondayOf(s) { const d = parse(s); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return iso(d); }
+function range(a, b) { const out = []; for (let d = a; d <= b; d = addDays(d, 1)) out.push(d); return out; }
+function isWeekday(s) { const w = parse(s).getDay(); return w >= 1 && w <= 5; }
+function dayLabel(s) { const d = parse(s); return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`; }
+function shortDay(s) { const d = parse(s); return `${DAYS_SHORT[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; }
+function relDay(s) {
+  const n = diffDays(today(), s);
+  if (n === 0) return 'vandaag';
+  if (n === 1) return 'morgen';
+  if (n === 2) return 'overmorgen';
+  if (n === -1) return 'gisteren';
+  if (n > 2 && n < 7) return DAYS[parse(s).getDay()];
+  return dayLabel(s);
+}
+function nowHM() { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const $ = id => document.getElementById(id);
+const IS_MAC_APP = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.save);
+
+// ---------- Vakken en soorten ----------
+const SUBJECTS = [
+  { id: 'wiskunde', name: 'Wiskunde', icon: '🔢', color: '#74c0fc' },
+  { id: 'taal',     name: 'Taal',     icon: '📖', color: '#ffa8a8' },
+  { id: 'spelling', name: 'Spelling', icon: '✏️', color: '#faa2c1' },
+  { id: 'frans',    name: 'Frans',    icon: '🇫🇷', color: '#b197fc' },
+  { id: 'wo',       name: 'WO',       icon: '🌍', color: '#8ce99a' },
+  { id: 'lezen',    name: 'Lezen',    icon: '📚', color: '#ffc078' },
+  { id: 'andere',   name: 'Iets anders', icon: '⭐', color: '#ced4da' },
+  { id: 'mee',      name: 'Meebrengen', icon: '🎒', color: '#ffe066', hidden: true },
+];
+const TYPES = {
+  taak:  { icon: '📝', long: 'Een taak' },
+  toets: { icon: '📋', long: 'Een toets' },
+  leren: { icon: '🧠', long: 'Leren' },
+  mee:   { icon: '🎒', long: 'Iets meebrengen' },
+};
+const TYPE_ORDER = { toets: 0, leren: 1, taak: 2, mee: 3 };
+
+// ---------- Opslag ----------
+const DEFAULT_SETTINGS = { name: '', overviewTime: '16:00', lateTime: '19:00', notify: true, openApp: true, bundleWeek: '' };
+
+function loadData() {
+  let d = window.__PLANNER_DATA__;
+  if (!d) { try { d = JSON.parse(localStorage.getItem('planner-data')); } catch (e) {} }
+  if (!d || !Array.isArray(d.tasks)) d = { tasks: [] };
+  d.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+  const limit = addDays(today(), -60);            // heel oude taken opruimen
+  d.tasks = d.tasks.filter(t => t.due >= limit);
+  return d;
+}
+function save() {
+  const json = JSON.stringify(data);
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.save) {
+      window.webkit.messageHandlers.save.postMessage(json);
+      return;
+    }
+  } catch (e) {}
+  localStorage.setItem('planner-data', json);
+}
+
+let data = loadData();
+let view = 'today';
+let weekStart = mondayOf(today());
+let wiz = null;
+let lastHTML = '';
+
+const find = id => data.tasks.find(t => t.id === id);
+const subj = t => SUBJECTS.find(s => s.id === t.subject) || SUBJECTS[6];
+const isLate = t => t.type !== 'toets' && !t.done && t.planned < today();
+const load = d => data.tasks.filter(t => t.planned === d && (t.type === 'taak' || t.type === 'leren')).length;
+const byOrder = (a, b) => (a.planned.localeCompare(b.planned)) || (TYPE_ORDER[a.type] - TYPE_ORDER[b.type]);
+const isEvening = () => nowHM() >= data.settings.lateTime;
+
+// ---------- Kaartjes ----------
+function taskText(t) {
+  const title = t.title ? esc(t.title) : '';
+  switch (t.type) {
+    case 'taak':  return title || 'Huiswerk maken';
+    case 'toets': return 'TOETS' + (title ? ': ' + title : '');
+    case 'leren': return 'Leren voor toets' + (title ? ': ' + title : '') + (t.part ? ` <span class="part">(${t.part})</span>` : '');
+    case 'mee':   return 'In boekentas steken' + (title ? ': ' + title : '');
+  }
+}
+function metaText(t) {
+  if (t.type === 'toets') return `Toets op ${relDay(t.due)}`;
+  if (t.type === 'leren') return `De toets is ${relDay(t.due)}`;
+  if (t.type === 'mee') return `Meebrengen ${relDay(t.due)}`;
+  return `Moet klaar zijn ${relDay(t.due)}`;
+}
+function card(t, o = {}) {
+  const s = subj(t);
+  const late = isLate(t);
+  return `<div class="task ${t.type} ${t.done ? 'done' : ''} ${late ? 'late' : ''} ${o.compact ? 'compact' : ''}"
+      style="--c:${s.color}" data-a="${o.action || 'open'}" data-id="${t.id}">
+    ${o.compact ? '' : `<div class="ticon">${TYPES[t.type].icon}</div>`}
+    <div class="tbody">
+      <div class="tsub">${o.compact ? (late ? '⚠️ ' : t.type === 'mee' ? '' : TYPES[t.type].icon + ' ') : ''}${s.icon} ${s.name}</div>
+      <div class="ttitle">${taskText(t)}</div>
+      ${o.compact ? '' : `<div class="tmeta">${metaText(t)}</div>`}
+    </div>
+    ${t.type === 'toets' ? '' : `<div class="tcheck">${t.done ? '✔' : ''}</div>`}
+  </div>`;
+}
+
+// ---------- Scherm: Vandaag ----------
+function renderToday() {
+  const t0 = today(), s = data.settings;
+  const overdue = data.tasks.filter(isLate).sort(byOrder);
+  const todays = data.tasks.filter(t => t.planned === t0 && t.type !== 'toets').sort(byOrder);
+  const testsToday = data.tasks.filter(t => t.type === 'toets' && t.due === t0);
+  const soonTests = data.tasks.filter(t => t.type === 'toets' && t.due > t0 && t.due <= addDays(t0, 7))
+                              .sort((a, b) => a.due.localeCompare(b.due));
+  const tomorrow = data.tasks.filter(t => t.planned === addDays(t0, 1) && t.type !== 'toets').sort(byOrder);
+  const doneN = todays.filter(t => t.done).length;
+  const left = todays.length - doneN + overdue.length;
+
+  let h = `<h1>Hoi${s.name ? ' ' + esc(s.name) : ''}! 👋</h1>
+           <p class="date">Vandaag is het <b>${dayLabel(t0)}</b></p>`;
+
+  if (isEvening() && left > 0) {
+    h += `<div class="alert bad"><div>⏰ <b>Het is al avond!</b> Je hebt nog <b>${left}</b> ${left === 1 ? 'taak' : 'taken'} niet gedaan.</div></div>`;
+  }
+  if (parse(t0).getDay() === 1 && s.bundleWeek !== mondayOf(t0)) {
+    h += `<div class="alert info"><div>📦 <b>Het is maandag!</b> Heb je je nieuwe huiswerkbundel al ingevoerd?</div>
+          <div class="btns"><button class="btn primary" data-a="addStart">➕ Bundel invoeren</button>
+          <button class="btn" data-a="bundleDone">✔ Ja, al gedaan</button></div></div>`;
+  }
+  testsToday.forEach(t => {
+    const sj = subj(t);
+    h += `<div class="alert good"><div>🍀 Vandaag heb je een toets <b>${sj.icon} ${sj.name}</b>${t.title ? ': ' + esc(t.title) : ''}. Succes!</div></div>`;
+  });
+
+  if (overdue.length) {
+    h += `<section class="box warnbox"><h2>⚠️ Nog niet gedaan</h2>
+          <p>Deze ${overdue.length === 1 ? 'taak moest' : 'taken moesten'} al gedaan zijn. Wat doe je ermee?</p>`;
+    overdue.forEach(t => {
+      h += `<div class="lateRow">${card(t, { action: 'none' })}
+            <div class="btns"><button class="btn ok" data-a="done" data-id="${t.id}">✔ Ik heb het toch gedaan</button>
+            <button class="btn primary" data-a="moveToday" data-id="${t.id}">📅 Ik doe het vandaag</button></div></div>`;
+    });
+    h += `</section>`;
+  }
+
+  h += `<section class="box"><h2>📌 Mijn taken voor vandaag</h2>`;
+  if (!todays.length) {
+    h += `<p class="empty">Vandaag staat er niets gepland.${overdue.length ? '' : ' Geniet ervan! 😎'}</p>`;
+  } else {
+    h += `<div class="progress"><div style="width:${doneN / todays.length * 100}%"></div></div>
+          <p class="muted">${doneN} van de ${todays.length} klaar · Tik op een taak als je ze gedaan hebt.</p>`;
+    h += todays.map(t => card(t, { action: 'toggle' })).join('');
+    if (doneN === todays.length && !overdue.length) {
+      h += `<div class="celebrate"><div class="bigicon">🎉</div>Super! Alles is klaar voor vandaag!</div>`;
+    }
+  }
+  h += `</section>`;
+
+  if (soonTests.length) {
+    h += `<section class="box"><h2>📋 Toetsen die eraan komen</h2>`;
+    soonTests.forEach(t => {
+      const sj = subj(t), n = diffDays(t0, t.due);
+      h += `<p>${sj.icon} <b>${sj.name}</b>${t.title ? ': ' + esc(t.title) : ''} — ${relDay(t.due)} <span class="muted">(nog ${n} ${n === 1 ? 'dag' : 'dagen'})</span></p>`;
+    });
+    h += `</section>`;
+  }
+  if (tomorrow.length) {
+    h += `<section class="box"><h2>🌙 Morgen</h2>${tomorrow.map(t => card(t, { compact: true })).join('')}</section>`;
+  }
+  return h;
+}
+
+// ---------- Scherm: Week ----------
+function renderWeek() {
+  const t0 = today();
+  let h = `<div class="weekhead">
+      <button class="btn" data-a="week" data-d="-7">◀ Vorige week</button>
+      <h1>Week van ${parse(weekStart).getDate()} ${MONTHS[parse(weekStart).getMonth()]}</h1>
+      <button class="btn" data-a="week" data-d="7">Volgende week ▶</button></div>`;
+  if (weekStart !== mondayOf(t0)) h += `<p class="center"><button class="btn primary" data-a="week" data-d="0">Terug naar deze week</button></p>`;
+  h += `<div class="weekgrid">`;
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(weekStart, i);
+    const list = data.tasks.filter(t => t.planned === d).sort(byOrder);
+    h += `<div class="day ${d === t0 ? 'today' : ''} ${d < t0 ? 'past' : ''} ${i >= 5 ? 'weekend' : ''}">
+        <div class="dayhead">${DAYS[parse(d).getDay()]}<span>${parse(d).getDate()} ${MONTHS_SHORT[parse(d).getMonth()]}</span>${d === t0 ? '<em>vandaag</em>' : ''}</div>
+        ${list.map(t => card(t, { compact: true })).join('') || '<div class="free">vrij</div>'}
+      </div>`;
+  }
+  h += `</div><p class="muted center">Tik op een taak om ze af te vinken, te verplaatsen of te verwijderen.</p>`;
+  return h;
+}
+
+// ---------- Scherm: Toetsen ----------
+function renderTests() {
+  const t0 = today();
+  const tests = data.tasks.filter(t => t.type === 'toets' && t.due >= t0).sort((a, b) => a.due.localeCompare(b.due));
+  let h = `<h1>📋 Mijn toetsen</h1>`;
+  if (!tests.length) return h + `<p class="empty">Er staan geen toetsen gepland. 🙂</p>`;
+  tests.forEach(t => {
+    const s = subj(t), n = diffDays(t0, t.due);
+    const sessions = data.tasks.filter(x => x.testId === t.id).sort(byOrder);
+    h += `<div class="testcard" style="--c:${s.color}" data-a="open" data-id="${t.id}">
+      <div class="count">${n === 0 ? '<b>📋</b>VANDAAG' : `nog<b>${n}</b>${n === 1 ? 'dag' : 'dagen'}`}</div>
+      <div><div class="tsub">${s.icon} ${s.name}</div>
+        <div class="ttitle">${t.title ? esc(t.title) : 'Toets'}</div>
+        <div class="tmeta">${dayLabel(t.due)}</div>
+        <div class="chips">${sessions.map(x => `<span class="chip ${x.done ? 'ok' : isLate(x) ? 'late' : ''}">${x.done ? '✔' : isLate(x) ? '⚠️' : '🧠'} leren ${shortDay(x.planned)}</span>`).join('')}</div>
+      </div></div>`;
+  });
+  return h;
+}
+
+// ---------- Scherm: Instellingen ----------
+function renderSettings() {
+  const s = data.settings;
+  let h = `<h1>⚙️ Instellingen</h1>
+  <div class="box form">
+    <label>Mijn naam <input type="text" id="s-name" value="${esc(s.name)}"></label>`;
+  if (IS_MAC_APP) {
+    h += `<label>Overzicht van de dag tonen om <input type="time" id="s-over" value="${s.overviewTime}"></label>
+    <label>Herinnering als taken nog niet gedaan zijn om <input type="time" id="s-late" value="${s.lateTime}"></label>
+    <label>Meldingen tonen op de computer <input type="checkbox" id="s-notify" ${s.notify ? 'checked' : ''}></label>
+    <label>Planning vanzelf openen op die uren <input type="checkbox" id="s-open" ${s.openApp ? 'checked' : ''}></label>`;
+  } else {
+    h += `<label>Rode herinnering in de planning vanaf <input type="time" id="s-late" value="${s.lateTime}"></label>
+    ${location.protocol === 'file:' ? '<p class="muted">De planning gaat elke dag vanzelf open om 16:00 en 19:00.</p>' : ''}`;
+  }
+  h += `<div class="btns center"><button class="btn primary" data-a="saveSettings">💾 Opslaan</button></div></div>`;
+  if (!IS_MAC_APP) {
+    h += `<div class="box"><h2>🛟 Reservekopie</h2>
+      <p class="muted">Je planning wordt bewaard in deze computer. Maak af en toe een reservekopie, voor als er iets misgaat.</p>
+      <div class="btns"><button class="btn" data-a="exportData">⬇️ Reservekopie maken</button>
+      <button class="btn" data-a="importAsk">⬆️ Reservekopie terugzetten</button></div>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none"></div>`;
+  }
+  return h;
+}
+
+// ---------- Scherm: Bundel invoeren (stap voor stap) ----------
+function wizSteps() { return wiz.type === 'mee' ? ['type', 'title', 'due'] : ['type', 'subject', 'title', 'due', 'plan']; }
+
+function calHTML(action, o) {
+  const start = mondayOf(o.from);
+  const weeks = Math.max(1, Math.ceil((diffDays(start, o.to) + 1) / 7));
+  let h = `<div class="cal">` + ['ma', 'di', 'wo', 'do', 'vr', 'za', 'zo'].map(x => `<div class="wd">${x}</div>`).join('');
+  for (let i = 0; i < weeks * 7; i++) {
+    const d = addDays(start, i), ok = d >= o.from && d <= o.to, dt = parse(d);
+    let extra = '';
+    if (o.showLoad && ok) { const n = load(d); extra = `<small>${n === 0 ? 'vrij' : n + (n === 1 ? ' taak' : ' taken')}</small>`; }
+    h += `<button class="daybtn ${d === today() ? 'today' : ''} ${(o.selected || []).includes(d) ? 'sel' : ''} ${(o.tip || []).includes(d) ? 'tip' : ''}"
+            data-a="${action}" data-day="${d}" ${ok ? '' : 'disabled'}>${dt.getDate()}<small>${MONTHS_SHORT[dt.getMonth()]}</small>${extra}</button>`;
+  }
+  return h + `</div>`;
+}
+
+function suggestTaskDay(due) {
+  const c = range(today(), addDays(due, -1));
+  const wk = c.filter(isWeekday);
+  const pool = wk.length ? wk : c;
+  return pool.reduce((best, d) => load(d) < load(best) ? d : best, pool[0]);
+}
+function suggestStudyDays(due) {
+  const c = range(today(), addDays(due, -1));
+  const wk = c.filter(isWeekday);
+  const pool = wk.length >= Math.min(3, c.length) ? wk : c;
+  return pool.slice(-3);
+}
+
+function renderWizard() {
+  const w = wiz, t0 = today();
+  let h = `<div class="wiz"><div class="wizhead">
+    ${w.step !== 'type' && w.step !== 'done' ? '<button class="btn" data-a="wizBack">◀ Terug</button>' : ''}
+    <span class="wiztitle">➕ Huiswerkbundel invoeren</span></div>`;
+
+  if (w.step === 'type') {
+    h += `<h2>Wat staat er in je bundel?</h2><div class="bigbtns">` +
+      ['taak', 'toets', 'mee'].map(k => `<button class="big" data-a="wizType" data-v="${k}"><span>${TYPES[k].icon}</span>${TYPES[k].long}</button>`).join('') +
+      `</div>`;
+  }
+  if (w.step === 'subject') {
+    h += `<h2>Voor welk vak?</h2><div class="subjgrid">` +
+      SUBJECTS.filter(s => !s.hidden).map(s => `<button class="subj" style="--c:${s.color}" data-a="wizSubj" data-v="${s.id}"><span>${s.icon}</span>${s.name}</button>`).join('') +
+      `</div>`;
+  }
+  if (w.step === 'title') {
+    const q = { taak: 'Wat moet je doen?', toets: 'Wat moet je leren?', mee: 'Wat moet je meebrengen?' }[w.type];
+    const ph = { taak: 'bv. blad 12, oefening 1 tot 5', toets: 'bv. woordjes hoofdstuk 3', mee: 'bv. turnzak' }[w.type];
+    h += `<h2>${q}</h2>
+      <input id="wiz-input" class="bigin" value="${esc(w.title || '')}" placeholder="${ph}" autocomplete="off">
+      <p class="muted">Schrijf het kort op, zoals in je bundel.</p>
+      <button class="btn primary big1" data-a="wizTitle">Verder ▶</button>`;
+  }
+  if (w.step === 'due') {
+    const q = { taak: 'Tegen wanneer moet het klaar zijn?', toets: 'Wanneer is de toets?', mee: 'Wanneer moet je het meebrengen?' }[w.type];
+    h += `<h2>${q}</h2>` + calHTML('wizDue', { from: t0, to: addDays(mondayOf(t0), 20) }) +
+      `<p class="later muted">Later dan dit? Kies een datum: <input type="date" id="wiz-date" min="${t0}">
+       <button class="btn" data-a="wizDate">OK</button></p>`;
+  }
+  if (w.step === 'plan' && w.type === 'taak') {
+    const tip = suggestTaskDay(w.due);
+    h += `<h2>Op welke dag ga je het maken?</h2>
+      <p>Het moet klaar zijn op <b>${dayLabel(w.due)}</b>.<br><span class="muted">💡 Tip: de dag met het gele kader is een goed idee.</span></p>` +
+      calHTML('wizPlan', { from: t0, to: addDays(w.due, -1), tip: [tip], showLoad: true });
+  }
+  if (w.step === 'plan' && w.type === 'toets') {
+    const from = [t0, addDays(w.due, -14)].sort()[1];
+    h += `<h2>Op welke dagen ga je leren?</h2>
+      <p>De toets is op <b>${dayLabel(w.due)}</b>.<br><span class="muted">Tik op de dagen waarop je wilt leren. De blauwe dagen zijn al gekozen.</span></p>` +
+      calHTML('wizToggleDay', { from, to: addDays(w.due, -1), selected: w.days, showLoad: true }) +
+      `<button class="btn primary big1" data-a="wizSaveTest" ${w.days.length ? '' : 'disabled'}>Klaar ✔ (${w.days.length} ${w.days.length === 1 ? 'dag' : 'dagen'} leren)</button>`;
+  }
+  if (w.step === 'done') {
+    h += `<div class="bigicon">✅</div><h2>Toegevoegd aan je planning!</h2>
+      <div style="text-align:left">${w.added.map(t => card(t, { action: 'none' }) + `<p class="muted" style="margin:-4px 0 12px 16px">📅 ${t.type === 'toets' ? 'toets op' : 'gepland op'} ${dayLabel(t.planned)}</p>`).join('')}</div>
+      <div class="bigbtns two">
+        <button class="big" data-a="addStart"><span>➕</span>Nog iets toevoegen</button>
+        <button class="big" data-a="wizFinish"><span>🏁</span>Ik ben klaar</button>
+      </div>`;
+  }
+  return h + `</div>`;
+}
+
+function setDue(day) {
+  const t0 = today();
+  wiz.due = day;
+  if (wiz.type === 'mee') return addTasks([{ type: 'mee', planned: [t0, addDays(day, -1)].sort()[1] }]);
+  const c = range(t0, addDays(day, -1));
+  if (wiz.type === 'taak') {
+    if (c.length <= 1) return addTasks([{ type: 'taak', planned: c[0] || t0 }]);
+  } else {
+    if (!c.length) return addTasks([{ type: 'toets', planned: day }]);
+    wiz.days = suggestStudyDays(day);
+  }
+  wiz.step = 'plan';
+  render();
+}
+function addTasks(list) {
+  const base = { subject: wiz.subject, title: wiz.title, due: wiz.due, done: false };
+  const made = list.map(p => Object.assign({ id: uid() }, base, p));
+  data.tasks.push(...made);
+  save();
+  wiz.added = made;
+  wiz.step = 'done';
+  render();
+}
+
+// ---------- Venster met details van een taak ----------
+function showModal(html) { $('mbox').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); }
+
+function openTask(id) {
+  const t = find(id); if (!t) return;
+  const s = subj(t);
+  let h = `<div class="mhead" style="--c:${s.color}">${s.icon} ${s.name}</div><h2>${TYPES[t.type].icon} ${taskText(t)}</h2>`;
+  if (t.type === 'toets') {
+    const sessions = data.tasks.filter(x => x.testId === t.id).sort(byOrder);
+    h += `<p>De toets is op <b>${dayLabel(t.due)}</b>.</p>`;
+    if (sessions.length) h += `<p>Leren op: ${sessions.map(x => `${x.done ? '✔' : '🧠'} ${shortDay(x.planned)}`).join(' · ')}</p>`;
+    h += `<div class="btns center"><button class="btn danger" data-a="del" data-id="${t.id}">🗑 Toets verwijderen</button>
+          <button class="btn" data-a="closeModal">Sluiten</button></div>`;
+  } else {
+    h += `<p>Gepland op <b>${dayLabel(t.planned)}</b><br><span class="muted">${metaText(t)}</span></p>
+      <div class="btns center">${t.done
+        ? `<button class="btn" data-a="mToggle" data-id="${t.id}">↩ Toch nog niet gedaan</button>`
+        : `<button class="btn ok" data-a="mToggle" data-id="${t.id}">✔ Ik heb het gedaan!</button>`}</div>`;
+    if (!t.done) {
+      const last = [today(), addDays(t.due, -1)].sort()[1];
+      h += `<h3>📅 Verplaatsen naar een andere dag:</h3>` +
+        calHTML('move', { from: today(), to: last, selected: [t.planned], showLoad: true }).replace(/data-day=/g, `data-id="${t.id}" data-day=`);
+    }
+    h += `<div class="btns center"><button class="btn danger" data-a="del" data-id="${t.id}">🗑 Verwijderen</button>
+          <button class="btn" data-a="closeModal">Sluiten</button></div>`;
+  }
+  showModal(h);
+}
+
+// ---------- Meldingen in de app ----------
+let popupDay = '', lateDay = '';
+function checkPopups() {
+  if (!$('modal').classList.contains('hidden') || view === 'add') return;
+  const t0 = today();
+  const overdue = data.tasks.filter(isLate).length;
+  const left = overdue + data.tasks.filter(t => t.planned === t0 && t.type !== 'toets' && !t.done).length;
+  if (popupDay !== t0) {
+    popupDay = t0;
+    if (overdue) {
+      if (isEvening()) lateDay = t0;
+      return showModal(`<div class="bigicon">⚠️</div><h2>Let op!</h2>
+        <p>Je hebt nog <b>${overdue}</b> ${overdue === 1 ? 'taak die nog niet gedaan is' : 'taken die nog niet gedaan zijn'}.</p>
+        <div class="btns center"><button class="btn primary" data-a="gotoToday">Bekijken</button></div>`);
+    }
+  }
+  if (isEvening() && lateDay !== t0 && left > 0) {
+    lateDay = t0;
+    showModal(`<div class="bigicon">⏰</div><h2>Het is al avond!</h2>
+      <p>Je moet vandaag nog <b>${left}</b> ${left === 1 ? 'taak' : 'taken'} doen.</p>
+      <div class="btns center"><button class="btn primary" data-a="gotoToday">Bekijken</button></div>`);
+  }
+}
+
+// ---------- Tekenen ----------
+function renderNav() {
+  const n = data.tasks.filter(t => t.type !== 'toets' && !t.done && t.planned <= today()).length;
+  const late = data.tasks.some(isLate);
+  $('nav').innerHTML =
+    [['today', '🏠 Vandaag'], ['week', '📅 Mijn week'], ['tests', '📋 Toetsen']].map(([v, l]) =>
+      `<button data-a="view" data-v="${v}" class="${view === v ? 'active' : ''}">${l}${v === 'today' && n ? `<span class="badge ${late ? '' : 'calm'}">${n}</span>` : ''}</button>`).join('') +
+    `<button data-a="addStart" class="${view === 'add' ? 'active' : ''}">➕ Bundel invoeren</button>
+     <button data-a="view" data-v="settings" class="gear ${view === 'settings' ? 'active' : ''}" title="Instellingen">⚙️</button>`;
+}
+function render() {
+  renderNav();
+  const html = { today: renderToday, week: renderWeek, tests: renderTests, add: renderWizard, settings: renderSettings }[view]();
+  if (html !== lastHTML) {
+    $('app').innerHTML = html;
+    lastHTML = html;
+    const inp = $('wiz-input');
+    if (inp) inp.focus();
+  }
+}
+
+// ---------- Knoppen ----------
+const A = {
+  view: d => { view = d.v; weekStart = mondayOf(today()); window.scrollTo(0, 0); render(); },
+  addStart: () => { wiz = { step: 'type' }; view = 'add'; closeModal(); window.scrollTo(0, 0); render(); },
+  bundleDone: () => { data.settings.bundleWeek = mondayOf(today()); save(); render(); },
+  toggle: d => { const t = find(d.id); t.done = !t.done; save(); render(); },
+  done: d => { find(d.id).done = true; save(); render(); },
+  moveToday: d => { find(d.id).planned = today(); save(); render(); },
+  open: d => openTask(d.id),
+  mToggle: d => { const t = find(d.id); t.done = !t.done; save(); closeModal(); render(); },
+  move: d => { find(d.id).planned = d.day; save(); closeModal(); render(); },
+  del: d => showModal(`<div class="bigicon">🗑</div><h2>Weet je het zeker?</h2><p>${taskText(find(d.id))}</p>
+      <div class="btns center"><button class="btn danger" data-a="delYes" data-id="${d.id}">Ja, verwijderen</button>
+      <button class="btn" data-a="closeModal">Nee</button></div>`),
+  delYes: d => { data.tasks = data.tasks.filter(x => x.id !== d.id && x.testId !== d.id); save(); closeModal(); render(); },
+  closeModal: () => closeModal(),
+  gotoToday: () => { closeModal(); view = 'today'; render(); },
+  week: d => { weekStart = +d.d === 0 ? mondayOf(today()) : addDays(weekStart, +d.d); render(); },
+  wizBack: () => { const s = wizSteps(); wiz.step = s[Math.max(0, s.indexOf(wiz.step) - 1)]; render(); },
+  wizType: d => { wiz = { step: d.v === 'mee' ? 'title' : 'subject', type: d.v, subject: d.v === 'mee' ? 'mee' : null }; render(); },
+  wizSubj: d => { wiz.subject = d.v; wiz.step = 'title'; render(); },
+  wizTitle: () => { wiz.title = $('wiz-input').value.trim(); wiz.step = 'due'; render(); },
+  wizDue: d => setDue(d.day),
+  wizDate: () => { const v = $('wiz-date').value; if (v && v >= today()) setDue(v); },
+  wizPlan: d => addTasks([{ type: 'taak', planned: d.day }]),
+  wizToggleDay: d => { const i = wiz.days.indexOf(d.day); if (i >= 0) wiz.days.splice(i, 1); else wiz.days.push(d.day); render(); },
+  wizSaveTest: () => {
+    const test = { id: uid(), type: 'toets', planned: wiz.due };
+    const days = [...wiz.days].sort();
+    const sessions = days.map((day, i) => ({ type: 'leren', planned: day, testId: test.id,
+      part: days.length > 1 ? (i === days.length - 1 ? 'alles herhalen' : `deel ${i + 1}`) : '' }));
+    addTasks([test, ...sessions]);
+  },
+  wizFinish: () => { data.settings.bundleWeek = mondayOf(today()); save(); wiz = null; view = 'week'; weekStart = mondayOf(today()); render(); },
+  exportData: () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
+    a.download = `mijn-planning-reservekopie-${today()}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+  },
+  importAsk: () => $('importFile').click(),
+  importYes: () => { data = pendingImport; pendingImport = null; save(); closeModal(); view = 'today'; render(); },
+  saveSettings: () => {
+    const v = id => $(id) ? $(id).value : null;
+    Object.assign(data.settings, { name: $('s-name').value.trim(), lateTime: v('s-late') || '19:00' });
+    if (IS_MAC_APP) Object.assign(data.settings, {
+      overviewTime: v('s-over') || '16:00', notify: $('s-notify').checked, openApp: $('s-open').checked });
+    save();
+    showModal(`<div class="bigicon">💾</div><h2>Opgeslagen!</h2><div class="btns center"><button class="btn primary" data-a="gotoToday">OK</button></div>`);
+  },
+};
+
+document.addEventListener('click', e => {
+  if (e.target.id === 'modal') return closeModal();
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  const f = A[el.dataset.a];
+  if (f) f(el.dataset, el);
+});
+let pendingImport = null;
+document.addEventListener('change', e => {
+  if (e.target.id !== 'importFile' || !e.target.files[0]) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const d = JSON.parse(reader.result);
+      if (!Array.isArray(d.tasks)) throw new Error();
+      d.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+      pendingImport = d;
+      showModal(`<div class="bigicon">⬆️</div><h2>Reservekopie terugzetten?</h2>
+        <p>Je huidige planning wordt vervangen door de reservekopie (${d.tasks.length} taken).</p>
+        <div class="btns center"><button class="btn primary" data-a="importYes">Ja, terugzetten</button>
+        <button class="btn" data-a="closeModal">Nee</button></div>`);
+    } catch (err) {
+      showModal(`<div class="bigicon">😕</div><h2>Dit bestand is geen reservekopie van Mijn Planning.</h2>
+        <div class="btns center"><button class="btn" data-a="closeModal">OK</button></div>`);
+    }
+    e.target.value = '';
+  };
+  reader.readAsText(e.target.files[0]);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+  if (e.key === 'Enter' && e.target.id === 'wiz-input') A.wizTitle();
+});
+
+// ---------- Start ----------
+const hv = location.hash.slice(1);
+if (['today', 'week', 'tests', 'settings'].includes(hv)) view = hv;
+// Op Windows opent een geplande taak de planning met #herinnering.
+// Is er niets meer te doen, dan sluit het venster meteen weer.
+if (hv === 'herinnering') {
+  const open = data.tasks.filter(t => t.type !== 'toets' && !t.done && t.planned <= today()).length;
+  if (!open) window.close();
+}
+// Op de website: werkt ook zonder internet en kan als app geïnstalleerd worden.
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+let shownDay = today();
+save();
+render();
+checkPopups();
+setInterval(() => {
+  const modalOpen = !$('modal').classList.contains('hidden');
+  if (today() !== shownDay) { shownDay = today(); weekStart = mondayOf(shownDay); if (view !== 'add') render(); }
+  else if (view === 'today' && !modalOpen) render();
+  else renderNav();
+  checkPopups();
+}, 30000);
+</script>
+</body>
+</html>
