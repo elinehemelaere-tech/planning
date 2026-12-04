@@ -148,13 +148,44 @@
                 border-bottom: 1px solid #f1f3f5; }
   .form input[type=text], .form input[type=time] { font: inherit; padding: 8px 12px; border-radius: 10px; border: 2px solid #ced4da; }
   .form input[type=checkbox] { width: 26px; height: 26px; }
+  /* inloggen en verbinding */
+  .login { max-width: 460px; margin: 40px auto; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+  .login h1 { margin: 0; }
+  .err { color: var(--bad); font-weight: 600; min-height: 1.4em; margin: 0; }
+  #sync { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--warnbg); border: 2px solid #fd7e14;
+          border-radius: 999px; padding: 8px 18px; font-size: .95rem; z-index: 40; box-shadow: 0 2px 10px rgba(0,0,0,.1); }
+  #sync.hidden { display: none; }
+
+  /* kleine schermen (gsm) */
+  @media (max-width: 760px) {
+    body { font-size: 17px; }
+    nav { gap: 6px; padding: 8px; flex-wrap: wrap; }
+    nav button { padding: 10px 4px; font-size: .9rem; }
+    nav button.gear { flex: 0 0 48px; }
+    main { padding: 12px 12px 60px; }
+    h1 { font-size: 1.6rem; }
+    .weekhead { flex-wrap: wrap; justify-content: center; }
+    .weekhead h1 { order: -1; width: 100%; text-align: center; }
+    .weekgrid { grid-template-columns: 1fr; }
+    .day { min-height: 0; }
+    .day .dayhead { text-align: left; display: flex; gap: 8px; align-items: baseline; }
+    .bigbtns, .bigbtns.two { grid-template-columns: 1fr; }
+    .subjgrid { grid-template-columns: repeat(2, 1fr); }
+    .cal { gap: 4px; }
+    .daybtn { padding: 8px 2px; font-size: 1rem; }
+    .testcard { gap: 10px; }
+    .count { min-width: 74px; }
+    .alert { font-size: 1rem; }
+  }
 </style>
 </head>
 <body>
 <nav id="nav"></nav>
-<main id="app"></main>
+<main id="app"><p class="empty">Laden…</p></main>
+<div id="sync" class="hidden">⚠️ Geen verbinding. Je wijzigingen worden bewaard zodra er weer internet is.</div>
 <div id="modal" class="hidden"><div class="mbox" id="mbox"></div></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
 // ---------- Hulpfuncties voor datums ----------
 const DAYS = ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
@@ -207,28 +238,154 @@ const TYPES = {
 };
 const TYPE_ORDER = { toets: 0, leren: 1, taak: 2, mee: 3 };
 
+// ---------- Online database (Supabase) ----------
+// Vul deze twee waarden in om de planning online te bewaren. Leeg = alleen op deze computer.
+// (Deze sleutel is bedoeld om openbaar te zijn; de beveiliging gebeurt in de database zelf.)
+const SUPABASE_URL = '';
+const SUPABASE_KEY = '';
+const CLOUD = !!(SUPABASE_URL && SUPABASE_KEY);
+let sb = null, cloudUser = null, syncState = 'ok', syncDirty = false;
+
 // ---------- Opslag ----------
 const DEFAULT_SETTINGS = { name: '', overviewTime: '16:00', lateTime: '19:00', notify: true, openApp: true, bundleWeek: '' };
+const CACHE_KEY = 'planner-data';
 
-function loadData() {
-  let d = window.__PLANNER_DATA__;
-  if (!d) { try { d = JSON.parse(localStorage.getItem('planner-data')); } catch (e) {} }
-  if (!d || !Array.isArray(d.tasks)) d = { tasks: [] };
+function normalize(d) {
+  d = (d && typeof d === 'object') ? d : {};
+  if (!Array.isArray(d.tasks)) d.tasks = [];
   d.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
+  d.deleted = d.deleted || {};
   const limit = addDays(today(), -60);            // heel oude taken opruimen
   d.tasks = d.tasks.filter(t => t.due >= limit);
   return d;
 }
+function loadData() {
+  let d = window.__PLANNER_DATA__;
+  if (!d) { try { d = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (e) {} }
+  return normalize(d);
+}
+// Twee versies samenvoegen (bv. van de computer van je zoon en de gsm van een ouder):
+// per taak wint de laatst gewijzigde versie, verwijderde taken blijven verwijderd.
+function merge(a, b) {
+  a = normalize(a); b = normalize(b);
+  const deleted = Object.assign({}, a.deleted);
+  for (const [id, ts] of Object.entries(b.deleted)) deleted[id] = Math.max(deleted[id] || 0, ts);
+  const old = Date.now() - 90 * 864e5;
+  for (const id in deleted) if (deleted[id] < old) delete deleted[id];
+  const map = new Map();
+  for (const t of [...a.tasks, ...b.tasks]) {
+    const cur = map.get(t.id);
+    if (!cur || (t.mod || 0) > (cur.mod || 0)) map.set(t.id, t);
+  }
+  return {
+    tasks: [...map.values()].filter(t => !deleted[t.id]),
+    settings: (b.settings.mod || 0) > (a.settings.mod || 0) ? b.settings : a.settings,
+    deleted,
+  };
+}
+const touch = t => { t.mod = Date.now(); return t; };
+const touchSettings = () => { data.settings.mod = Date.now(); };
+
+let saveTimer = null, saving = false, saveAgain = false;
 function save() {
   const json = JSON.stringify(data);
-  try {
-    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.save) {
-      window.webkit.messageHandlers.save.postMessage(json);
-      return;
-    }
-  } catch (e) {}
-  localStorage.setItem('planner-data', json);
+  try { localStorage.setItem(CACHE_KEY, json); } catch (e) {}
+  try { if (IS_MAC_APP) window.webkit.messageHandlers.save.postMessage(json); } catch (e) {}
+  if (cloudUser) { syncDirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(pushCloud, 400); }
 }
+async function pushCloud() {
+  if (!sb || !cloudUser) return;
+  if (saving) { saveAgain = true; return; }
+  saving = true;
+  try {
+    const { data: row, error } = await sb.from('planning').select('data').eq('user_id', cloudUser.id).maybeSingle();
+    if (error) throw error;
+    if (row) data = merge(data, row.data);
+    const { error: e2 } = await sb.from('planning')
+      .upsert({ user_id: cloudUser.id, data, updated_at: new Date().toISOString() });
+    if (e2) throw e2;
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    syncDirty = false;
+    setSync('ok');
+    softRender();
+  } catch (e) {
+    console.warn('Opslaan online mislukt', e);
+    setSync('offline');
+  } finally {
+    saving = false;
+    if (saveAgain) { saveAgain = false; pushCloud(); }
+  }
+}
+async function pullCloud() {
+  if (!sb || !cloudUser) return;
+  try {
+    const { data: row, error } = await sb.from('planning').select('data').eq('user_id', cloudUser.id).maybeSingle();
+    if (error) throw error;
+    if (row) { data = merge(data, row.data); localStorage.setItem(CACHE_KEY, JSON.stringify(data)); }
+    setSync('ok');
+    softRender();
+    if (syncDirty) pushCloud();
+  } catch (e) { setSync('offline'); }
+}
+function setSync(state) {
+  syncState = state;
+  const el = $('sync');
+  if (el) el.classList.toggle('hidden', state === 'ok');
+}
+// Opnieuw tekenen, maar niet midden in het invoeren van de bundel.
+function softRender() { if (!started) return; if (view === 'add') renderNav(); else render(); }
+
+async function startCloud() {
+  if (!window.supabase) { setSync('offline'); return startApp(); }   // geen internet bij het opstarten
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return showLogin();
+  await afterLogin(session.user);
+}
+async function afterLogin(user) {
+  cloudUser = user;
+  if (localStorage.getItem('planner-user') !== user.id) {
+    // ander account dan vorige keer: geen oude gegevens van iemand anders meenemen
+    if (localStorage.getItem('planner-user')) data = normalize(null);
+    localStorage.setItem('planner-user', user.id);
+  }
+  $('nav').style.display = '';
+  syncDirty = true;
+  await pullCloud();
+  sb.channel('planning-' + user.id)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'planning', filter: `user_id=eq.${user.id}` }, p => {
+      if (!p.new || !p.new.data) return;
+      data = merge(data, p.new.data);
+      localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+      softRender();
+    })
+    .subscribe();
+  startApp();
+}
+function showLogin(msg) {
+  $('nav').style.display = 'none';
+  lastHTML = '';
+  $('app').innerHTML = `<form class="login box" id="loginForm">
+      <div class="bigicon">📅</div><h1>Mijn Planning</h1>
+      <p class="muted">Log in met het gezinsaccount.</p>
+      <input class="bigin" type="email" id="lg-email" placeholder="E-mailadres" autocomplete="username" required>
+      <input class="bigin" type="password" id="lg-pass" placeholder="Wachtwoord" autocomplete="current-password" required>
+      <button class="btn primary big1" type="submit">Inloggen</button>
+      <p class="err">${msg || ''}</p>
+    </form>`;
+}
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'loginForm') return;
+  e.preventDefault();
+  const btn = e.target.querySelector('button');
+  btn.disabled = true; btn.textContent = 'Even geduld…';
+  const { data: res, error } = await sb.auth.signInWithPassword({
+    email: $('lg-email').value.trim(), password: $('lg-pass').value });
+  if (error) return showLogin(navigator.onLine ? 'Het e-mailadres of wachtwoord klopt niet.' : 'Er is geen internet.');
+  afterLogin(res.user);
+});
+window.addEventListener('online', () => { if (cloudUser) pullCloud(); else if (CLOUD && !sb) location.reload(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullCloud(); });
 
 let data = loadData();
 let view = 'today';
@@ -397,9 +554,14 @@ function renderSettings() {
     ${location.protocol === 'file:' ? '<p class="muted">De planning gaat elke dag vanzelf open om 16:00 en 19:00.</p>' : ''}`;
   }
   h += `<div class="btns center"><button class="btn primary" data-a="saveSettings">💾 Opslaan</button></div></div>`;
+  if (cloudUser) {
+    h += `<div class="box"><h2>☁️ Online bewaard</h2>
+      <p>Ingelogd als <b>${esc(cloudUser.email)}</b>.<br><span class="muted">Je planning wordt online bewaard. Je kunt ze op elke computer, tablet of gsm openen.</span></p>
+      <div class="btns"><button class="btn" data-a="logout">🚪 Afmelden op dit toestel</button></div></div>`;
+  }
   if (!IS_MAC_APP) {
     h += `<div class="box"><h2>🛟 Reservekopie</h2>
-      <p class="muted">Je planning wordt bewaard in deze computer. Maak af en toe een reservekopie, voor als er iets misgaat.</p>
+      <p class="muted">${cloudUser ? 'Extra veiligheid: bewaar af en toe een kopie op deze computer.' : 'Je planning wordt bewaard in deze computer. Maak af en toe een reservekopie, voor als er iets misgaat.'}</p>
       <div class="btns"><button class="btn" data-a="exportData">⬇️ Reservekopie maken</button>
       <button class="btn" data-a="importAsk">⬆️ Reservekopie terugzetten</button></div>
       <input type="file" id="importFile" accept=".json,application/json" style="display:none"></div>`;
@@ -507,7 +669,7 @@ function setDue(day) {
 }
 function addTasks(list) {
   const base = { subject: wiz.subject, title: wiz.title, due: wiz.due, done: false };
-  const made = list.map(p => Object.assign({ id: uid() }, base, p));
+  const made = list.map(p => Object.assign({ id: uid(), mod: Date.now() }, base, p));
   data.tasks.push(...made);
   save();
   wiz.added = made;
@@ -594,17 +756,19 @@ function render() {
 const A = {
   view: d => { view = d.v; weekStart = mondayOf(today()); window.scrollTo(0, 0); render(); },
   addStart: () => { wiz = { step: 'type' }; view = 'add'; closeModal(); window.scrollTo(0, 0); render(); },
-  bundleDone: () => { data.settings.bundleWeek = mondayOf(today()); save(); render(); },
-  toggle: d => { const t = find(d.id); t.done = !t.done; save(); render(); },
-  done: d => { find(d.id).done = true; save(); render(); },
-  moveToday: d => { find(d.id).planned = today(); save(); render(); },
+  bundleDone: () => { data.settings.bundleWeek = mondayOf(today()); touchSettings(); save(); render(); },
+  toggle: d => { const t = touch(find(d.id)); t.done = !t.done; save(); render(); },
+  done: d => { touch(find(d.id)).done = true; save(); render(); },
+  moveToday: d => { touch(find(d.id)).planned = today(); save(); render(); },
   open: d => openTask(d.id),
-  mToggle: d => { const t = find(d.id); t.done = !t.done; save(); closeModal(); render(); },
-  move: d => { find(d.id).planned = d.day; save(); closeModal(); render(); },
+  mToggle: d => { const t = touch(find(d.id)); t.done = !t.done; save(); closeModal(); render(); },
+  move: d => { touch(find(d.id)).planned = d.day; save(); closeModal(); render(); },
   del: d => showModal(`<div class="bigicon">🗑</div><h2>Weet je het zeker?</h2><p>${taskText(find(d.id))}</p>
       <div class="btns center"><button class="btn danger" data-a="delYes" data-id="${d.id}">Ja, verwijderen</button>
       <button class="btn" data-a="closeModal">Nee</button></div>`),
-  delYes: d => { data.tasks = data.tasks.filter(x => x.id !== d.id && x.testId !== d.id); save(); closeModal(); render(); },
+  delYes: d => {
+    data.tasks.filter(x => x.id === d.id || x.testId === d.id).forEach(x => { data.deleted[x.id] = Date.now(); });
+    data.tasks = data.tasks.filter(x => x.id !== d.id && x.testId !== d.id); save(); closeModal(); render(); },
   closeModal: () => closeModal(),
   gotoToday: () => { closeModal(); view = 'today'; render(); },
   week: d => { weekStart = +d.d === 0 ? mondayOf(today()) : addDays(weekStart, +d.d); render(); },
@@ -623,7 +787,7 @@ const A = {
       part: days.length > 1 ? (i === days.length - 1 ? 'alles herhalen' : `deel ${i + 1}`) : '' }));
     addTasks([test, ...sessions]);
   },
-  wizFinish: () => { data.settings.bundleWeek = mondayOf(today()); save(); wiz = null; view = 'week'; weekStart = mondayOf(today()); render(); },
+  wizFinish: () => { data.settings.bundleWeek = mondayOf(today()); touchSettings(); save(); wiz = null; view = 'week'; weekStart = mondayOf(today()); render(); },
   exportData: () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
@@ -631,12 +795,29 @@ const A = {
     document.body.appendChild(a); a.click(); a.remove();
   },
   importAsk: () => $('importFile').click(),
-  importYes: () => { data = pendingImport; pendingImport = null; save(); closeModal(); view = 'today'; render(); },
+  logout: () => showModal(`<div class="bigicon">🚪</div><h2>Afmelden op dit toestel?</h2>
+      <p class="muted">Je planning blijft online bewaard. Om ze terug te zien, log je opnieuw in.</p>
+      <div class="btns center"><button class="btn danger" data-a="logoutYes">Ja, afmelden</button>
+      <button class="btn" data-a="closeModal">Nee</button></div>`),
+  logoutYes: async () => {
+    await sb.auth.signOut();
+    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem('planner-user');
+    location.hash = '';
+    location.reload();
+  },
+  importYes: () => {
+    const now = Date.now(), keep = new Set(pendingImport.tasks.map(t => t.id));
+    data.tasks.forEach(t => { if (!keep.has(t.id)) data.deleted[t.id] = now; });
+    pendingImport.tasks.forEach(t => { t.mod = now; delete data.deleted[t.id]; });
+    data = { tasks: pendingImport.tasks, settings: Object.assign(pendingImport.settings, { mod: now }), deleted: data.deleted };
+    pendingImport = null; save(); closeModal(); view = 'today'; render(); },
   saveSettings: () => {
     const v = id => $(id) ? $(id).value : null;
     Object.assign(data.settings, { name: $('s-name').value.trim(), lateTime: v('s-late') || '19:00' });
     if (IS_MAC_APP) Object.assign(data.settings, {
       overviewTime: v('s-over') || '16:00', notify: $('s-notify').checked, openApp: $('s-open').checked });
+    touchSettings();
     save();
     showModal(`<div class="bigicon">💾</div><h2>Opgeslagen!</h2><div class="btns center"><button class="btn primary" data-a="gotoToday">OK</button></div>`);
   },
@@ -677,27 +858,33 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- Start ----------
-const hv = location.hash.slice(1);
-if (['today', 'week', 'tests', 'settings'].includes(hv)) view = hv;
-// Op Windows opent een geplande taak de planning met #herinnering.
-// Is er niets meer te doen, dan sluit het venster meteen weer.
-if (hv === 'herinnering') {
-  const open = data.tasks.filter(t => t.type !== 'toets' && !t.done && t.planned <= today()).length;
-  if (!open) window.close();
+let started = false, shownDay = today();
+function startApp() {
+  if (started) return;
+  started = true;
+  const hv = location.hash.slice(1);
+  if (['today', 'week', 'tests', 'settings'].includes(hv)) view = hv;
+  // Op Windows opent een geplande taak de planning met #herinnering.
+  // Is er niets meer te doen, dan sluit het venster meteen weer.
+  if (hv === 'herinnering') {
+    const open = data.tasks.filter(t => t.type !== 'toets' && !t.done && t.planned <= today()).length;
+    if (!open) window.close();
+  }
+  save();
+  render();
+  checkPopups();
+  setInterval(() => {
+    const modalOpen = !$('modal').classList.contains('hidden');
+    if (today() !== shownDay) { shownDay = today(); weekStart = mondayOf(shownDay); if (view !== 'add') render(); }
+    else if (view === 'today' && !modalOpen) render();
+    else renderNav();
+    if (syncDirty && cloudUser && !saving) pushCloud();   // opnieuw proberen na een verbindingsprobleem
+    checkPopups();
+  }, 30000);
 }
 // Op de website: werkt ook zonder internet en kan als app geïnstalleerd worden.
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-let shownDay = today();
-save();
-render();
-checkPopups();
-setInterval(() => {
-  const modalOpen = !$('modal').classList.contains('hidden');
-  if (today() !== shownDay) { shownDay = today(); weekStart = mondayOf(shownDay); if (view !== 'add') render(); }
-  else if (view === 'today' && !modalOpen) render();
-  else renderNav();
-  checkPopups();
-}, 30000);
+if (CLOUD) startCloud(); else startApp();
 </script>
 </body>
 </html>

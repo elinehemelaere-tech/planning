@@ -1,6 +1,6 @@
 // Zorgt dat de planning ook werkt zonder internet.
 // Eerst het netwerk proberen (zodat updates meteen binnenkomen), anders de bewaarde versie.
-const CACHE = 'mijn-planning-v1';
+const CACHE = 'mijn-planning-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
