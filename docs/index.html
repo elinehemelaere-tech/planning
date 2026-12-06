@@ -599,6 +599,10 @@ function suggestStudyDays(due) {
   return pool.slice(-3);
 }
 
+function bringReminderDay(day) {
+  return [today(), addDays(day, -1)].sort()[1];
+}
+
 function renderWizard() {
   const w = wiz, t0 = today();
   let h = `<div class="wiz"><div class="wizhead">
@@ -656,7 +660,7 @@ function renderWizard() {
 function setDue(day) {
   const t0 = today();
   wiz.due = day;
-  if (wiz.type === 'mee') return addTasks([{ type: 'mee', planned: [t0, addDays(day, -1)].sort()[1] }]);
+  if (wiz.type === 'mee') return addTasks([{ type: 'mee', planned: bringReminderDay(day) }]);
   const c = range(t0, addDays(day, -1));
   if (wiz.type === 'taak') {
     if (c.length <= 1) return addTasks([{ type: 'taak', planned: c[0] || t0 }]);
@@ -697,6 +701,12 @@ function openTask(id) {
         ? `<button class="btn" data-a="mToggle" data-id="${t.id}">↩ Toch nog niet gedaan</button>`
         : `<button class="btn ok" data-a="mToggle" data-id="${t.id}">✔ Ik heb het gedaan!</button>`}</div>`;
     if (!t.done) {
+      if (t.type === 'mee') {
+        h += `<div class="btns center">
+          <label for="bring-date">Meebrengdatum wijzigen</label>
+          <input type="date" id="bring-date" min="${today()}" value="${esc(t.due)}" required>
+          <button class="btn" data-a="changeBringDate" data-id="${t.id}">Opslaan</button></div>`;
+      }
       const last = [today(), addDays(t.due, -1)].sort()[1];
       h += `<h3>📅 Verplaatsen naar een andere dag:</h3>` +
         calHTML('move', { from: today(), to: last, selected: [t.planned], showLoad: true }).replace(/data-day=/g, `data-id="${t.id}" data-day=`);
@@ -763,6 +773,19 @@ const A = {
   open: d => openTask(d.id),
   mToggle: d => { const t = touch(find(d.id)); t.done = !t.done; save(); closeModal(); render(); },
   move: d => { touch(find(d.id)).planned = d.day; save(); closeModal(); render(); },
+  changeBringDate: d => {
+    const t = find(d.id);
+    const input = $('bring-date');
+    if (!t || t.type !== 'mee' || t.done || !input || !input.reportValidity()) return;
+    if (input.value !== t.due) {
+      t.due = input.value;
+      t.planned = bringReminderDay(t.due);
+      touch(t);
+      save();
+      render();
+    }
+    closeModal();
+  },
   del: d => showModal(`<div class="bigicon">🗑</div><h2>Weet je het zeker?</h2><p>${taskText(find(d.id))}</p>
       <div class="btns center"><button class="btn danger" data-a="delYes" data-id="${d.id}">Ja, verwijderen</button>
       <button class="btn" data-a="closeModal">Nee</button></div>`),
