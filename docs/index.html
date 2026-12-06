@@ -257,6 +257,9 @@ function normalize(d) {
   d.deleted = d.deleted || {};
   const limit = addDays(today(), -60);            // heel oude taken opruimen
   d.tasks = d.tasks.filter(t => t.due >= limit);
+  for (const task of d.tasks) {
+    if (task.type === 'mee') task.planned = task.due;
+  }
   return d;
 }
 function loadData() {
@@ -508,7 +511,7 @@ function renderWeek() {
   h += `<div class="weekgrid">`;
   for (let i = 0; i < 7; i++) {
     const d = addDays(weekStart, i);
-    const list = data.tasks.filter(t => (t.type === 'mee' ? t.due : t.planned) === d).sort(byOrder);
+    const list = data.tasks.filter(t => t.planned === d).sort(byOrder);
     h += `<div class="day ${d === t0 ? 'today' : ''} ${d < t0 ? 'past' : ''} ${i >= 5 ? 'weekend' : ''}">
         <div class="dayhead">${DAYS[parse(d).getDay()]}<span>${parse(d).getDate()} ${MONTHS_SHORT[parse(d).getMonth()]}</span>${d === t0 ? '<em>vandaag</em>' : ''}</div>
         ${list.map(t => card(t, { compact: true })).join('') || '<div class="free">vrij</div>'}
@@ -599,10 +602,6 @@ function suggestStudyDays(due) {
   return pool.slice(-3);
 }
 
-function bringReminderDay(day) {
-  return [today(), addDays(day, -1)].sort()[1];
-}
-
 function renderWizard() {
   const w = wiz, t0 = today();
   let h = `<div class="wiz"><div class="wizhead">
@@ -660,7 +659,7 @@ function renderWizard() {
 function setDue(day) {
   const t0 = today();
   wiz.due = day;
-  if (wiz.type === 'mee') return addTasks([{ type: 'mee', planned: bringReminderDay(day) }]);
+  if (wiz.type === 'mee') return addTasks([{ type: 'mee', planned: day }]);
   const c = range(t0, addDays(day, -1));
   if (wiz.type === 'taak') {
     if (c.length <= 1) return addTasks([{ type: 'taak', planned: c[0] || t0 }]);
@@ -685,7 +684,7 @@ function addTasks(list) {
 function showModal(html) { $('mbox').innerHTML = html; $('modal').classList.remove('hidden'); }
 function closeModal() { $('modal').classList.add('hidden'); }
 
-function openTask(id) {
+function openTask(id, calendarStart) {
   const t = find(id); if (!t) return;
   const s = subj(t);
   let h = `<div class="mhead" style="--c:${s.color}">${s.icon} ${s.name}</div><h2>${TYPES[t.type].icon} ${taskText(t)}</h2>`;
@@ -701,15 +700,20 @@ function openTask(id) {
         ? `<button class="btn" data-a="mToggle" data-id="${t.id}">↩ Toch nog niet gedaan</button>`
         : `<button class="btn ok" data-a="mToggle" data-id="${t.id}">✔ Ik heb het gedaan!</button>`}</div>`;
     if (!t.done) {
+      const t0 = today();
+      let from = t0;
+      let to = [t0, addDays(t.due, -1)].sort()[1];
+      h += `<h3>📅 Verplaatsen naar een andere dag:</h3>`;
       if (t.type === 'mee') {
+        const firstWeek = mondayOf(t0);
+        const week = calendarStart || mondayOf([t0, t.due].sort()[1]);
+        from = [t0, week].sort()[1];
+        to = addDays(week, 20);
         h += `<div class="btns center">
-          <label for="bring-date">Meebrengdatum wijzigen</label>
-          <input type="date" id="bring-date" min="${today()}" value="${esc(t.due)}" required>
-          <button class="btn" data-a="changeBringDate" data-id="${t.id}">Opslaan</button></div>`;
+          <button class="btn" data-a="taskCalendar" data-id="${t.id}" data-start="${[firstWeek, addDays(week, -21)].sort()[1]}" ${week === firstWeek ? 'disabled' : ''}>◀ Eerdere dagen</button>
+          <button class="btn" data-a="taskCalendar" data-id="${t.id}" data-start="${addDays(week, 21)}">Latere dagen ▶</button></div>`;
       }
-      const last = [today(), addDays(t.due, -1)].sort()[1];
-      h += `<h3>📅 Verplaatsen naar een andere dag:</h3>` +
-        calHTML('move', { from: today(), to: last, selected: [t.planned], showLoad: true }).replace(/data-day=/g, `data-id="${t.id}" data-day=`);
+      h += calHTML('move', { from, to, selected: [t.planned], showLoad: t.type !== 'mee' }).replace(/data-day=/g, `data-id="${t.id}" data-day=`);
     }
     h += `<div class="btns center"><button class="btn danger" data-a="del" data-id="${t.id}">🗑 Verwijderen</button>
           <button class="btn" data-a="closeModal">Sluiten</button></div>`;
@@ -763,29 +767,24 @@ function render() {
 }
 
 // ---------- Knoppen ----------
+function moveTask(id, day) {
+  const task = touch(find(id));
+  task.planned = day;
+  if (task.type === 'mee') task.due = day;
+  save();
+}
+
 const A = {
   view: d => { view = d.v; weekStart = mondayOf(today()); window.scrollTo(0, 0); render(); },
   addStart: () => { wiz = { step: 'type' }; view = 'add'; closeModal(); window.scrollTo(0, 0); render(); },
   bundleDone: () => { data.settings.bundleWeek = mondayOf(today()); touchSettings(); save(); render(); },
   toggle: d => { const t = touch(find(d.id)); t.done = !t.done; save(); render(); },
   done: d => { touch(find(d.id)).done = true; save(); render(); },
-  moveToday: d => { touch(find(d.id)).planned = today(); save(); render(); },
+  moveToday: d => { moveTask(d.id, today()); render(); },
   open: d => openTask(d.id),
   mToggle: d => { const t = touch(find(d.id)); t.done = !t.done; save(); closeModal(); render(); },
-  move: d => { touch(find(d.id)).planned = d.day; save(); closeModal(); render(); },
-  changeBringDate: d => {
-    const t = find(d.id);
-    const input = $('bring-date');
-    if (!t || t.type !== 'mee' || t.done || !input || !input.reportValidity()) return;
-    if (input.value !== t.due) {
-      t.due = input.value;
-      t.planned = bringReminderDay(t.due);
-      touch(t);
-      save();
-      render();
-    }
-    closeModal();
-  },
+  taskCalendar: d => openTask(d.id, d.start),
+  move: d => { moveTask(d.id, d.day); closeModal(); render(); },
   del: d => showModal(`<div class="bigicon">🗑</div><h2>Weet je het zeker?</h2><p>${taskText(find(d.id))}</p>
       <div class="btns center"><button class="btn danger" data-a="delYes" data-id="${d.id}">Ja, verwijderen</button>
       <button class="btn" data-a="closeModal">Nee</button></div>`),
