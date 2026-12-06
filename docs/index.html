@@ -508,7 +508,7 @@ function renderWeek() {
   h += `<div class="weekgrid">`;
   for (let i = 0; i < 7; i++) {
     const d = addDays(weekStart, i);
-    const list = data.tasks.filter(t => t.planned === d).sort(byOrder);
+    const list = data.tasks.filter(t => (t.type === 'mee' ? t.due : t.planned) === d).sort(byOrder);
     h += `<div class="day ${d === t0 ? 'today' : ''} ${d < t0 ? 'past' : ''} ${i >= 5 ? 'weekend' : ''}">
         <div class="dayhead">${DAYS[parse(d).getDay()]}<span>${parse(d).getDate()} ${MONTHS_SHORT[parse(d).getMonth()]}</span>${d === t0 ? '<em>vandaag</em>' : ''}</div>
         ${list.map(t => card(t, { compact: true })).join('') || '<div class="free">vrij</div>'}
