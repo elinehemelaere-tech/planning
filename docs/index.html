@@ -177,6 +177,26 @@
     .count { min-width: 74px; }
     .alert { font-size: 1rem; }
   }
+
+  @media print {
+    @page { size: A4 landscape; margin: 12mm; }
+    body { background: white; color: black; font-size: 10pt; }
+    #nav, #sync, #modal, .weekhead button, .week-controls, .week-hint, .dayhead em { display: none; }
+    main { max-width: none; padding: 0; }
+    .weekhead { display: block; }
+    .weekhead h1 { font-size: 18pt; text-align: left; }
+    .weekgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
+    .weekgrid .day { min-height: 0; padding: 5px; border: 1px solid #999; border-radius: 0;
+                     outline: none; background: white; opacity: 1; }
+    .day .dayhead { display: block; text-align: center; }
+    .dayhead span, .free { color: #444; font-size: 9pt; }
+    .weekgrid .task.compact { break-inside: avoid; background: white; border: 1px solid #999;
+                              border-radius: 0; padding: 4px; }
+    .weekgrid .task .ttitle { color: black; font-size: 9pt; }
+    .weekgrid .task .tsub { color: #444; font-size: 8pt; }
+    .weekgrid .task .tcheck { width: 12px; height: 12px; border: 1px solid #444; border-radius: 2px;
+                              color: black; background: white; font-size: 9pt; }
+  }
 </style>
 </head>
 <body>
@@ -507,7 +527,9 @@ function renderWeek() {
       <button class="btn" data-a="week" data-d="-7">◀ Vorige week</button>
       <h1>Week van ${parse(weekStart).getDate()} ${MONTHS[parse(weekStart).getMonth()]}</h1>
       <button class="btn" data-a="week" data-d="7">Volgende week ▶</button></div>`;
-  if (weekStart !== mondayOf(t0)) h += `<p class="center"><button class="btn primary" data-a="week" data-d="0">Terug naar deze week</button></p>`;
+  h += `<div class="btns center week-controls">
+      ${weekStart !== mondayOf(t0) ? '<button class="btn" data-a="week" data-d="0">Terug naar deze week</button>' : ''}
+      <button class="btn" data-a="printWeek">🖨 Week afdrukken</button></div>`;
   h += `<div class="weekgrid">`;
   for (let i = 0; i < 7; i++) {
     const d = addDays(weekStart, i);
@@ -517,7 +539,7 @@ function renderWeek() {
         ${list.map(t => card(t, { compact: true })).join('') || '<div class="free">vrij</div>'}
       </div>`;
   }
-  h += `</div><p class="muted center">Tik op een taak om ze af te vinken, te verplaatsen of te verwijderen.</p>`;
+  h += `</div><p class="muted center week-hint">Tik op een taak om ze af te vinken, te verplaatsen of te verwijderen.</p>`;
   return h;
 }
 
@@ -794,6 +816,7 @@ const A = {
   closeModal: () => closeModal(),
   gotoToday: () => { closeModal(); view = 'today'; render(); },
   week: d => { weekStart = +d.d === 0 ? mondayOf(today()) : addDays(weekStart, +d.d); render(); },
+  printWeek: () => window.print(),
   wizBack: () => { const s = wizSteps(); wiz.step = s[Math.max(0, s.indexOf(wiz.step) - 1)]; render(); },
   wizType: d => { wiz = { step: d.v === 'mee' ? 'title' : 'subject', type: d.v, subject: d.v === 'mee' ? 'mee' : null }; render(); },
   wizSubj: d => { wiz.subject = d.v; wiz.step = 'title'; render(); },
